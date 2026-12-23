@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from ovos_spec_tools import SpecMessage
+from ovos_utils.fakebus import FakeBus
 
 from ovos_simple_listener.__main__ import OVOSCallbacks
 
@@ -30,6 +31,14 @@ class TestUtteranceEntryNamespace(unittest.TestCase):
         self.assertIn(SpecMessage.UTTERANCE, self._topics())
         self.assertEqual(self._payloads()[SpecMessage.UTTERANCE],
                          {"utterances": ["hello world"], "lang": "en-US"})
+
+    def test_a_peer_on_the_old_name_still_hears_the_utterance(self):
+        bus = FakeBus()
+        heard = []
+        bus.on("recognizer_loop:utterance", lambda message: heard.append(message.data))
+        OVOSCallbacks.bus = bus
+        OVOSCallbacks.text_callback("hello world", "en-US")
+        self.assertEqual(heard, [{"utterances": ["hello world"], "lang": "en-US"}])
 
 
 if __name__ == "__main__":

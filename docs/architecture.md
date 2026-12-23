@@ -171,14 +171,16 @@ The `get_mycroft_bus()` function connects to the running OVOS messagebus using t
 ### Bus Messages
 
 - Wake word detected: sends `recognizer_loop:wakeword` with no payload.
-- Recording starts: sends `recognizer_loop:record_begin` with no payload.
+- Recording starts: sends `ovos.listener.record.started` with no payload.
 - Play listen sound: sends `mycroft.audio.play_sound` with payload `{"uri": "smd/start_listening.wav"}`.
-- Recording ends: sends `recognizer_loop:record_end` with no payload.
+- Recording ends: sends `ovos.listener.record.ended` with no payload.
 
-- STT success: sends `recognizer_loop:utterance` with payload `{"utterances": [text], "lang": lang}`.
+- STT success: sends `ovos.utterance.handle` with payload `{"utterances": [text], "lang": lang}`.
 - STT failure: sends `recognizer_loop:speech.recognition.unknown` with no payload.
 
-The `recognizer_loop:utterance` message is the primary output. `ovos-core` listens for this message to route the utterance to the correct skill through the intent pipeline.
+The `ovos.utterance.handle` message is the primary output. `ovos-core` listens for this message to route the utterance to the correct skill through the intent pipeline.
+
+`MessageBusClient` also sends the old names (`recognizer_loop:record_begin`, `recognizer_loop:record_end` and `recognizer_loop:utterance`) while its migration flags are on, which is the default. A peer that listens for the old names still receives the messages.
 
 ## Thread Model
 
