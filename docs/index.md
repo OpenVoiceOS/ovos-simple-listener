@@ -99,10 +99,12 @@ The default callbacks only log. Subclass `ListenerCallbacks` to add custom behav
 
 | Callback | Messages Emitted |
 |---|---|
-| `listen_callback` | `mycroft.audio.play_sound` (start sound), `recognizer_loop:wakeword`, `recognizer_loop:record_begin` |
-| `end_listen_callback` | `recognizer_loop:record_end` |
+| `listen_callback` | `mycroft.audio.play_sound` (start sound), `recognizer_loop:wakeword`, `ovos.listener.record.started` |
+| `end_listen_callback` | `ovos.listener.record.ended` |
 | `error_callback` | `recognizer_loop:speech.recognition.unknown` |
-| `text_callback` | `recognizer_loop:utterance` with `{"utterances": [text], "lang": lang}` |
+| `text_callback` | `ovos.utterance.handle` with `{"utterances": [text], "lang": lang}` |
+
+`MessageBusClient` also sends the matching `recognizer_loop:*` names while its migration flags are on, which is the default.
 
 This means `ovos-simple-listener` is compatible with `ovos-core`'s skill routing: recognized utterances are dispatched to skills the same way as when using `ovos-dinkum-listener`.
 
@@ -211,7 +213,7 @@ Use `ovos-dinkum-listener` when:
 - [architecture.md](architecture.md): pipeline stages and plugin interfaces in detail
 - [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener): full-featured production listener
 - [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): plugin discovery and factory classes
-- [ovos-core](https://github.com/OpenVoiceOS/ovos-core): receives `recognizer_loop:utterance` messages
+- [ovos-core](https://github.com/OpenVoiceOS/ovos-core): receives `ovos.utterance.handle` messages
 - [ovos-bus-client](https://github.com/OpenVoiceOS/ovos-bus-client): messagebus client used for OVOS integration
 
 Related projects that use this listener:
