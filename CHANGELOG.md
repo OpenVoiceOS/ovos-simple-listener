@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3a3](https://github.com/OpenVoiceOS/ovos-simple-listener/tree/0.3.3a3) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-simple-listener/compare/0.3.3a2...0.3.3a3)
+
+**Merged pull requests:**
+
+- ci: drop the dead python-support caller and the duplicate build\_tests caller [\#42](https://github.com/OpenVoiceOS/ovos-simple-listener/pull/42) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.3.3a2](https://github.com/OpenVoiceOS/ovos-simple-listener/tree/0.3.3a2) (2026-10-01)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-simple-listener/compare/0.3.3a1...0.3.3a2)
