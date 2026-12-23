@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0a1](https://github.com/OpenVoiceOS/ovos-simple-listener/tree/0.4.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-simple-listener/compare/0.3.3a3...0.4.0a1)
+
+**Merged pull requests:**
+
+- feat: migrate to OVOS spec bus namespace [\#30](https://github.com/OpenVoiceOS/ovos-simple-listener/pull/30) ([JarbasAl](https://github.com/JarbasAl))
+
 ## [0.3.3a3](https://github.com/OpenVoiceOS/ovos-simple-listener/tree/0.3.3a3) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-simple-listener/compare/0.3.3a2...0.3.3a3)
