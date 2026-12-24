@@ -1,113 +1,91 @@
-# OVOS Simple Listener
+# ovos-simple-listener
+<!-- agent-hint
+covers: what the listener does, install, the command, one Python example, the page table
+source: ovos_simple_listener/__init__.py, ovos_simple_listener/__main__.py, pyproject.toml
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/index.md
+-->
 
-`ovos-simple-listener` is a lightweight alternative to `ovos-dinkum-listener`. It handles wake word detection, voice activity detection (VAD), and speech-to-text (STT) transcription for the Open Voice OS (OVOS) framework.
+`ovos-simple-listener` is a small voice listener for [OpenVoiceOS](https://openvoiceos.org) (OVOS).
+It waits for a wake word, records the command and sends the audio to a speech-to-text (STT) plugin.
+You can run it as a command on the OVOS message bus, or import it in a Python program.
 
-It was built to power [hivemind-listener](https://github.com/JarbasHiveMind/hivemind-listener) and [hivemind-mic-satellite](https://github.com/JarbasHiveMind/hivemind-mic-satellite). You can also use it in place of [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener) in your OVOS setup.
-
-At around 150 lines of code, this repo is a clean reference for how to use OVOS audio plugins in your own applications.
-
-## Features
-
-- **Wake Word Detection**: supports customizable wake word engines to start listening.
-- **Voice Activity Detection (VAD)**: detects silence and speech to optimize audio processing.
-- **Speech Recognition**: uses various speech-to-text (STT) engines to transcribe audio input.
-- **Callback System**: gives a flexible callback mechanism to handle state changes and processed audio.
-- **Multithreading Support**: runs in a separate thread so it does not block the main application flow.
-
-This repo is lighter than [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener), so it is also missing some features:
-
-- Audio Transformer plugins
-- Continuous Listening
-- Hybrid Listening
-- Recording Mode
-- Sleep Mode
-- Multiple WakeWords
-
-## Installation
-
-Install `ovos-simple-listener` with pip:
+## Install
 
 ```bash
-pip install ovos-simple-listener
+uv pip install --prerelease=allow ovos-simple-listener ovos-microphone-plugin-alsa ovos-vad-plugin-silero ovos-ww-plugin-precise-onnx ovos-stt-plugin-server
 ```
 
-## OVOS Usage
+`--prerelease=allow` is necessary because these pages describe a prerelease, and the stable release does not install with `ovos-bus-client` 2.x.
 
-Run `ovos_simple_listener/__main__.py` in place of `ovos-dinkum-listener`. Plugins are selected from the default OVOS config at `~/.config/mycroft/mycroft.conf`.
+The package itself has no audio plugin among its dependencies.
+The command above also installs the plugins that the default OVOS configuration names.
+They are for the microphone, voice activity detection (VAD), the wake word and STT.
 
-## Library Usage
+## Run
 
-Initialize `ovos-simple-listener` with the components you want (microphone, STT, VAD, and wake word), as shown below.
+```bash
+ovos-simple-listener
+```
+
+The command reads `~/.config/mycroft/mycroft.conf` and connects to the OVOS message bus.
+It takes no command-line options.
+With the default configuration, say "hey mycroft" and then your command.
+The listener sends the text as an `ovos.utterance.handle` message.
+
+Do not run it together with `ovos-dinkum-listener` on one microphone, because each listener sends the command.
+
+## Use from Python
 
 ```python
-from ovos_simple_listener import SimpleListener
-from ovos_plugin_manager.microphone import OVOSMicrophoneFactory
-from ovos_plugin_manager.stt import OVOSSTTFactory
-from ovos_plugin_manager.vad import OVOSVADFactory
 from ovos_plugin_manager.wakewords import OVOSWakeWordFactory
+from ovos_simple_listener import ListenerCallbacks, SimpleListener
+
+
+class PrintCallbacks(ListenerCallbacks):
+    @classmethod
+    def text_callback(cls, utterance, lang):
+        print(lang, utterance)
+
 
 listener = SimpleListener(
-    mic=OVOSMicrophoneFactory.create(),
-    vad=OVOSVADFactory.create(),
     wakeword=OVOSWakeWordFactory.create_hotword("hey_mycroft"),
-    stt=OVOSSTTFactory.create()
+    callbacks=PrintCallbacks(),
 )
-
 listener.run()
 ```
 
-### Callbacks
+The listener creates the microphone, VAD and STT plugins from your configuration.
+This example prints the language and the text of each command.
 
-You can add your own callbacks by extending the `ListenerCallbacks` class. Use it to handle events such as starting a command, ending listening, processing audio, errors, and recognizing text.
+## Scope
 
-```python
-from ovos_simple_listener import ListenerCallbacks
+The listener has one wake word at a time.
+It has no audio transformer plugins, continuous listening, hybrid listening, recording mode or sleep mode.
+The command sends bus messages, but it does not listen for any.
+For a listener with more functions, use [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener).
 
-class MyCallbacks(ListenerCallbacks):
-    @classmethod
-    def listen_callback(cls):
-        # Handle when the listener starts processing a command
-        pass
+## Documentation
 
-    @classmethod
-    def end_listen_callback(cls):
-        # Handle when the listener stops processing a command
-        pass
+| Page | What you get there |
+| :--- | :--- |
+| [Documentation index](docs/index.md) | All pages in reading order |
+| [Configuration](docs/configuration.md) | Configuration keys, plugin choice and STT plugin limits |
+| [Bus messages](docs/bus-messages.md) | The messages that the command sends |
+| [Python library](docs/library.md) | `SimpleListener` parameters and callbacks |
+| [Capture loop](docs/architecture.md) | The states and the timing rules |
+| [OVOS technical manual: speech service](https://openvoiceos.github.io/beta-technical-manual/speech-service/) | The place of a listener in OVOS |
 
-    @classmethod
-    def audio_callback(cls, audio):
-        # Handle processed audio data
-        pass
+## Projects that use this library
 
-    @classmethod
-    def error_callback(cls, audio):
-        # Handle STT errors
-        pass
+- [hivemind-audio-binary-protocol](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol) runs one listener for each client that streams audio.
+- [HiveMind-voice-relay](https://github.com/JarbasHiveMind/HiveMind-voice-relay) is a HiveMind satellite built on `SimpleListener`.
 
-    @classmethod
-    def text_callback(cls, utterance, lang):
-        # Handle recognized text
-        pass
-```
+## Credits
 
-## Related Projects
-
-- [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener): the full-featured production listener this repo is a lightweight alternative to.
-- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): supplies the microphone, STT, VAD, and wake word factories this repo uses.
-- [ovos-core](https://github.com/OpenVoiceOS/ovos-core): receives the recognized utterances this repo sends over the messagebus.
-- [hivemind-listener](https://github.com/JarbasHiveMind/hivemind-listener): a primary use case for this listener.
-- [hivemind-mic-satellite](https://github.com/JarbasHiveMind/hivemind-mic-satellite): a satellite device that uses this listener.
-
-See [docs/index.md](docs/index.md) for a full overview, and [docs/architecture.md](docs/architecture.md) for the pipeline architecture in detail.
-
-## Contributing
-
-Contributions are welcome. Open an issue or submit a pull request for any improvements or bug fixes.
-
-## Acknowledgements
-
-- [Open Voice OS](https://openvoiceos.org) for the framework and plugins.
+The listener uses the plugin interfaces of [OpenVoiceOS](https://openvoiceos.org) and [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager).
 
 ## License
 
-This project is licensed under the terms in [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE).

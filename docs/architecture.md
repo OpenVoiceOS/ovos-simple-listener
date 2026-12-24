@@ -1,266 +1,77 @@
+# Capture loop
+<!-- agent-hint
+covers: the two states, the start and end rules of a capture, and error handling
+source: ovos_simple_listener/__init__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: library.md, configuration.md
+-->
 
-# ovos-simple-listener: Architecture Reference
+This page explains when `SimpleListener` starts and ends a capture, and what goes to STT.
+The loop is in `ovos_simple_listener/__init__.py`.
 
-## Overview
+## States
 
-`ovos-simple-listener` is implemented as a single `threading.Thread` subclass (`SimpleListener`) that runs a continuous audio pipeline loop. The entire pipeline is approximately 150 lines of Python in `ovos_simple_listener/__init__.py`, making it a useful reference for understanding how OVOS audio plugins fit together.
-
-## Module Structure
-
-```
-ovos_simple_listener/
-├── __init__.py       # SimpleListener, ListenerCallbacks, State
-├── __main__.py       # OVOSCallbacks, main(): OVOS messagebus integration
-└── version.py        # __version__
-```
-
-## Pipeline Stages
-
-### Stage 1: Audio Capture (Microphone Plugin)
-
-**Interface**: `ovos_plugin_manager.templates.microphone.Microphone`
-**Factory**: `ovos_plugin_manager.microphone.OVOSMicrophoneFactory`
-
-The microphone plugin provides raw audio in chunks. The pipeline reads one chunk per loop iteration via `mic.read_chunk()`.
-
-Key microphone properties used by the listener:
-- `mic.sample_rate`: samples per second (e.g. 16000 Hz), used to calculate chunk duration.
-- `mic.chunk_size`: number of samples per chunk, used to calculate chunk duration.
-- `mic.sample_width`: bytes per sample, passed to `sr.AudioData` for STT.
-- `mic.start()`: called once at the start of `SimpleListener.run()`.
-
-**Chunk duration calculation**:
-```python
-chunk_duration = mic.chunk_size / mic.sample_rate  # seconds per chunk
+```mermaid
+stateDiagram-v2
+    [*] --> WAITING_WAKEWORD
+    WAITING_WAKEWORD --> IN_COMMAND: wake word, or speech without a wake word engine
+    IN_COMMAND --> WAITING_WAKEWORD: end of capture, then STT and callbacks
 ```
 
-This is used to track cumulative VAD time in `WAITING_WAKEWORD` mode when no wake word engine is configured.
+The loop reads one chunk of audio from the microphone plugin at a time.
 
-### Stage 2: Wake Word Detection (HotWord Plugin)
+| State | Value |
+| :--- | :--- |
+| `WAITING_WAKEWORD` | `0` |
+| `IN_COMMAND` | `2` |
 
-**Interface**: `ovos_plugin_manager.templates.hotwords.HotWordEngine`
-**Factory**: `ovos_plugin_manager.wakewords.OVOSWakeWordFactory`
+## Start of a capture
 
-Wake word detection only runs in `WAITING_WAKEWORD` state.
+With a wake word engine, the loop gives each chunk to `wakeword.update()`.
+The capture starts when `wakeword.found_wake_word()` returns true.
 
-Two activation modes:
+Without a wake word engine, the loop counts chunks that VAD does not mark as silence.
+A silent chunk sets the counter to zero.
+Each other chunk adds `mic.chunk_size / mic.sample_rate` to the counter.
+The capture starts when the counter reaches 0.5.
 
-**Mode A: with wake word engine** (`wakeword is not None`):
-```python
-self.wakeword.update(chunk)       # feed audio chunk to the engine
-ww = self.wakeword.found_wake_word()  # returns True if wake word detected
-```
+`chunk_size` is a number of bytes, so the counter is not a time in seconds.
+For 16-bit mono audio, the counter grows twice as fast as the audio.
+With chunks of 4096 bytes at 16000 Hz, two chunks start a capture, which is 0.256 seconds of audio.
 
-**Mode B: VAD-only** (`wakeword is None`):
-```python
-if self.vad.is_silence(chunk):
-    vad_seconds = 0
-else:
-    vad_seconds += chunk_duration
-ww = vad_seconds >= 0.5  # activates after 0.5 continuous seconds of speech
-```
+The counter keeps its value through a capture.
+After a capture, if the next chunk is not silent, it starts the next capture at once.
 
-When `ww` becomes `True`, the listener transitions to `IN_COMMAND`.
+## End of a capture
 
-### Stage 3: Voice Activity Detection (VAD Plugin)
+The capture ends when one of these conditions is true:
 
-**Interface**: `ovos_plugin_manager.templates.vad.VADEngine`
-**Factory**: `ovos_plugin_manager.vad.OVOSVADFactory`
+- The silence is `max_silence_seconds` or longer, and `min_speech_seconds` passed since the start.
+- `max_speech_seconds` passed since the start.
 
-VAD is used in two roles:
+The loop measures these times with the clock of the computer.
 
-1. **Wake trigger** (when no wake word engine): 0.5 continuous seconds of non-silence activates the listener.
-2. **Utterance end detection** (in `IN_COMMAND`): the listener tracks silence duration after speech begins.
+## Audio that goes to STT
 
-```python
-if self.vad.is_silence(chunk):
-    sil_start = sil_start or time.time()   # record when silence started
-else:
-    sil_start = total_silence_duration = 0  # reset on speech
-```
+The buffer starts with the chunk that started the capture, and the listener keeps no earlier audio.
+It holds each chunk after that, silence included.
+At the end, the loop puts the buffer in a `speech_recognition.AudioData` object.
+It then calls `audio_callback`, `stt.transcribe`, and `text_callback` or `error_callback`.
+The text is the first result of `stt.transcribe`.
+Last, the loop returns to `WAITING_WAKEWORD` and calls `end_listen_callback`.
 
-The utterance is considered complete when:
-```python
-timed_out = (
-    total_silence_duration >= self.max_silence_seconds
-    and self.min_speech_seconds <= total_speech_duration
-) or total_speech_duration >= self.max_speech_seconds
-```
+## Errors
 
-Parameters with defaults:
-- `max_silence_seconds = 1.5`
-- `min_speech_seconds = 1`
-- `max_speech_seconds = 8`
+| Error | Result |
+| :--- | :--- |
+| `stt.transcribe` raises | The error goes to the log, and `error_callback` runs |
+| A callback raises | The error goes to the log, and the loop continues |
+| Another error in the loop | A `DEBUG` log line, and the loop continues |
+| Ctrl+C | The loop ends |
 
-### Stage 4: Audio Buffering
-
-During `IN_COMMAND`, every chunk from the microphone is appended to `speech_data` regardless of whether it is speech or silence:
-
-```python
-speech_data += chunk
-```
-
-This captures the complete utterance including any natural pauses within speech.
-
-### Stage 5: STT Transcription (STT Plugin)
-
-**Interface**: `ovos_plugin_manager.templates.stt.STT`
-**Factory**: `ovos_plugin_manager.stt.OVOSSTTFactory`
-
-When the utterance is complete:
-
-1. The buffered bytes are wrapped in `speech_recognition.AudioData`:
-   ```python
-   audio = sr.AudioData(speech_data, self.mic.sample_rate, self.mic.sample_width)
-   ```
-
-2. The STT plugin transcribes it:
-   ```python
-   tx = self.stt.transcribe(audio)
-   ```
-   `transcribe()` returns a list of hypothesis tuples. The listener reads `tx[0][0]` for the top hypothesis.
-
-3. If the hypothesis is non-empty, leading/trailing quotes and whitespace are stripped:
-   ```python
-   utt = tx[0][0].rstrip(" '\"").lstrip(" '\"")
-   ```
-
-4. The result is dispatched via callbacks:
-   - Non-empty: `callbacks.text_callback(utt, self.lang)`
-   - Empty: `callbacks.error_callback(audio)`
-
-The `lang` property delegates to the STT plugin's configured language:
-```python
-@property
-def lang(self) -> str:
-    return self.stt.lang
-```
-
-### Stage 6: Callback Dispatch
-
-`ListenerCallbacks` is a plain class with five classmethod hooks. All five are called with `try/except` guards, so a callback exception does not crash the listener loop.
-
-```python
-class ListenerCallbacks:
-    @classmethod
-    def listen_callback(cls): ...          # wake word triggered
-    @classmethod
-    def end_listen_callback(cls): ...      # utterance processed, back to idle
-    @classmethod
-    def audio_callback(cls, audio): ...    # raw audio ready
-    @classmethod
-    def error_callback(cls, audio): ...    # STT returned nothing
-    @classmethod
-    def text_callback(cls, utterance, lang): ...  # text recognized
-```
-
-## OVOS Messagebus Integration
-
-`__main__.py` extends the callback system to emit OVOS bus messages, making the listener a drop-in for `ovos-dinkum-listener`:
-
-```python
-class OVOSCallbacks(ListenerCallbacks):
-    bus = None
-
-    def __init__(self, bus=None):
-        OVOSCallbacks.bus = bus or get_mycroft_bus()
-```
-
-The `get_mycroft_bus()` function connects to the running OVOS messagebus using the standard connection parameters from `ovos-config`.
-
-### Bus Messages
-
-- Wake word detected: sends `recognizer_loop:wakeword` with no payload.
-- Recording starts: sends `ovos.listener.record.started` with no payload.
-- Play listen sound: sends `mycroft.audio.play_sound` with payload `{"uri": "smd/start_listening.wav"}`.
-- Recording ends: sends `ovos.listener.record.ended` with no payload.
-
-- STT success: sends `ovos.utterance.handle` with payload `{"utterances": [text], "lang": lang}`.
-- STT failure: sends `recognizer_loop:speech.recognition.unknown` with no payload.
-
-The `ovos.utterance.handle` message is the primary output. `ovos-core` listens for this message to route the utterance to the correct skill through the intent pipeline.
-
-`MessageBusClient` also sends the old names (`recognizer_loop:record_begin`, `recognizer_loop:record_end` and `recognizer_loop:utterance`) while its migration flags are on, which is the default. A peer that listens for the old names still receives the messages.
-
-## Thread Model
-
-`SimpleListener` runs as a **daemon thread**. The `run()` loop does this:
-- Calls `self.mic.start()` once.
-- Loops continuously, reading chunks and processing state.
-- Breaks on `KeyboardInterrupt`.
-
-- Sets `self.running = False` on exit.
-- Can be stopped from outside by calling `listener.stop()`, which sets `self.running = False`.
-
-Because it is a daemon thread, it will be killed automatically when the main thread exits. In the OVOS `main()` entrypoint, `t.run()` is called directly (blocking), not `t.start()`.
-
-## State Transitions
-
-```
-State.WAITING_WAKEWORD (0)
-    Variables reset on entry:
-        vad_seconds = 0
-        speech_data = b""
-
-    Each chunk:
-        if wakeword:
-            wakeword.update(chunk)
-            if wakeword.found_wake_word():
-                → transition to IN_COMMAND
-        else:
-            if not vad.is_silence(chunk):
-                vad_seconds += chunk_duration
-            else:
-                vad_seconds = 0
-            if vad_seconds >= 0.5:
-                → transition to IN_COMMAND
-
-State.IN_COMMAND (2)
-    Variables reset on entry:
-        sil_start = 0
-        total_silence_duration = 0.0
-        start = time.time()
-
-    Each chunk:
-        speech_data += chunk
-        if vad.is_silence(chunk): track sil_start
-        else: reset silence tracking
-
-        if timed_out:
-            audio = sr.AudioData(speech_data, ...)
-            callbacks.audio_callback(audio)
-            tx = stt.transcribe(audio)
-            if tx[0][0]: callbacks.text_callback(...)
-            else: callbacks.error_callback(...)
-            speech_data = b""
-            → transition to WAITING_WAKEWORD
-```
-
-## Dependency Graph
-
-```
-SimpleListener
-    ├── Microphone (OVOSMicrophoneFactory)
-    │       configured by: mycroft.conf listener.microphone_module
-    ├── VADEngine (OVOSVADFactory)
-    │       configured by: mycroft.conf listener.VAD.module
-    ├── HotWordEngine (OVOSWakeWordFactory)
-    │       configured by: mycroft.conf listener.wake_word
-    ├── STT (OVOSSTTFactory)
-    │       configured by: mycroft.conf stt.module
-    └── ListenerCallbacks
-            └── OVOSCallbacks (for OVOS integration)
-                    └── MessageBusClient (ovos-bus-client)
-```
-
-All plugin instances are created by their respective factory classes, which read plugin configuration from the OVOS config system (`ovos-config`).
-
-## Cross-References
-
-- [index.md](index.md): overview, usage, and when to use simple vs dinkum
-- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): plugin factories and base templates
-- [ovos-config](https://github.com/OpenVoiceOS/ovos-config): configuration system
-- [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener): full-featured listener for comparison
+If the listener runs but never reacts, set the log level to `DEBUG` to see the errors of the loop.
 
 ---
-[Home](index.md)
+
+[← Prev](library.md) · [Home](index.md)
