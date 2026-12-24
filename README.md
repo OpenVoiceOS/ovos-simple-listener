@@ -23,6 +23,10 @@ The package itself has no audio plugin among its dependencies.
 The command above also installs the plugins that the default OVOS configuration names.
 They are for the microphone, voice activity detection (VAD), the wake word and STT.
 
+`ovos-microphone-plugin-alsa` works on Linux only.
+Its install builds `pyalsaaudio` from source, so the system needs a C compiler and the ALSA development headers.
+On Debian and Ubuntu, the headers are in `libasound2-dev`.
+
 ## Run
 
 ```bash

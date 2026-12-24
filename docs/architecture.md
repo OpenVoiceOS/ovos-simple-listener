@@ -68,7 +68,11 @@ Last, the loop returns to `WAITING_WAKEWORD` and calls `end_listen_callback`.
 | `stt.transcribe` raises | The error goes to the log, and `error_callback` runs |
 | A callback raises | The error goes to the log, and the loop continues |
 | Another error in the loop | A `DEBUG` log line, and the loop continues |
-| Ctrl+C | The loop ends |
+| `KeyboardInterrupt` that reaches the loop | The loop ends |
+
+`ovos-microphone-plugin-alsa` catches every exception while it waits for audio, `KeyboardInterrupt` included.
+With that plugin, Ctrl+C can have no effect.
+To stop the command, send `SIGTERM` to its process.
 
 If the listener runs but never reacts, set the log level to `DEBUG` to see the errors of the loop.
 

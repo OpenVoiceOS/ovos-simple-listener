@@ -32,8 +32,9 @@ See [issue 47](https://github.com/OpenVoiceOS/ovos-simple-listener/issues/47).
 
 ## Legacy topic names
 
-`ovos-bus-client` also sends the legacy name of three of these topics while `websocket.emit_legacy` is true.
-True is the default.
+`ovos-bus-client` also sends the legacy name of three of these topics while `websocket.emit_legacy` and `websocket.wire_legacy_twins` are true.
+True is the default of both keys.
+The environment variables `OVOS_BUS_EMIT_LEGACY` and `OVOS_BUS_WIRE_LEGACY_TWINS` override these keys.
 
 | Topic | Legacy name |
 | :--- | :--- |

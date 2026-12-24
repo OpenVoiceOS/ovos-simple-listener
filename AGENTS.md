@@ -18,15 +18,16 @@ Downstream projects subclass `SimpleListener` and `ListenerCallbacks`, so these 
 
 ```bash
 uv venv
-uv pip install --python .venv/bin/python --prerelease=allow -e . pytest pytest-cov
+uv pip install --python .venv/bin/python --prerelease=allow -e . pytest pytest-cov ruff
 .venv/bin/python -m pytest test/ --cov=ovos_simple_listener
-ruff check .
+.venv/bin/ruff check .
 python3 docs/check_examples.py
 ```
 
 `.github/workflows/build-tests.yml` builds the package and runs `test`.
 `.github/workflows/coverage.yml` runs `test/` with coverage.
 `.github/workflows/lint.yml` runs `ruff check`.
+It takes a pinned `ruff` release from `OpenVoiceOS/gh-automations`, so another release can report other findings.
 `docs/check_examples.py` needs only the standard library of Python 3.11 or later.
 
 Other workflows check licenses, run `pip-audit`, check repository files, preview the release and publish.
