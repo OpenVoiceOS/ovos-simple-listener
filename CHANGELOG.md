@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0a2](https://github.com/OpenVoiceOS/ovos-simple-listener/tree/0.4.0a2) (2026-12-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-simple-listener/compare/0.4.0a1...0.4.0a2)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#52](https://github.com/OpenVoiceOS/ovos-simple-listener/pull/52) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.4.0a1](https://github.com/OpenVoiceOS/ovos-simple-listener/tree/0.4.0a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-simple-listener/compare/0.3.3a3...0.4.0a1)
