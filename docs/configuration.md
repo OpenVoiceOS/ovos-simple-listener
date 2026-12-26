@@ -54,13 +54,10 @@ It comes from `stt.<module>.lang`, then `stt.lang`, then the top-level `lang`.
 With no `url` or `urls` key under `stt.ovos-stt-plugin-server`, that plugin sends each recorded command to a public STT server.
 Set `url` to use your own server.
 
-## STT plugin limits
+## Audio for STT plugins
 
 The listener gives the STT plugin a `speech_recognition.AudioData` object.
-This class is not the `AudioData` class of `ovos-plugin-manager`, and it has no `get_np_float32` method.
-A plugin that calls this method fails on each command, and the listener reports an STT failure.
-`ovos-stt-plugin-onnx-asr` calls it, and so do the 0.4.1 prereleases of `ovos-stt-plugin-fasterwhisper`.
-The default `ovos-stt-plugin-server` reads the audio with `get_wav_data`, which the object has.
+`ovos-plugin-manager` replaces that class with its own `AudioData` class at import. An STT plugin can thus use `get_np_float32`.
 
 ## Fixed values
 

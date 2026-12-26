@@ -42,6 +42,7 @@ With chunks of 4096 bytes at 16000 Hz, two chunks start a capture, which is 0.25
 
 The counter keeps its value through a capture.
 After a capture, if the next chunk is not silent, it starts the next capture at once.
+See [issue 50](https://github.com/OpenVoiceOS/ovos-simple-listener/issues/50).
 
 ## End of a capture
 
@@ -73,6 +74,7 @@ Last, the loop returns to `WAITING_WAKEWORD` and calls `end_listen_callback`.
 `ovos-microphone-plugin-alsa` catches every exception while it waits for audio, `KeyboardInterrupt` included.
 With that plugin, Ctrl+C can have no effect.
 To stop the command, send `SIGTERM` to its process.
+See [issue 35](https://github.com/OpenVoiceOS/ovos-microphone-plugin-alsa/issues/35).
 
 If the listener runs but never reacts, set the log level to `DEBUG` to see the errors of the loop.
 

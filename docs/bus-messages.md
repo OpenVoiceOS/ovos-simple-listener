@@ -50,6 +50,7 @@ See [issue 46](https://github.com/OpenVoiceOS/ovos-simple-listener/issues/46).
 The command asks for the sound `smd/start_listening.wav`.
 `ovos-audio` ships its start sound as `snd/start_listening.wav`, so the request does not find that file.
 With `ovos-audio`, no start sound plays unless you supply a file at the requested path, for example `~/.mycroft/smd/start_listening.wav`.
+See [issue 51](https://github.com/OpenVoiceOS/ovos-simple-listener/issues/51).
 
 ## Requests that have no effect
 
