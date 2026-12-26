@@ -12,7 +12,7 @@ For the install line and a first example, read the [README](../README.md).
 
 | Page | What you get there |
 | :--- | :--- |
-| [Configuration](configuration.md) | The keys that select the plugins, and the limits of STT plugins |
+| [Configuration](configuration.md) | The keys that select the plugins, and the audio object for STT plugins |
 | [Bus messages](bus-messages.md) | What the command sends, and in which order |
 | [Python library](library.md) | The `SimpleListener` class and its callbacks |
 | [Capture loop](architecture.md) | When a capture starts, when it ends and what goes to STT |

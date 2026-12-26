@@ -1,6 +1,6 @@
 # Configuration
 <!-- agent-hint
-covers: the configuration keys of the command, plugin choice and STT plugin limits
+covers: the configuration keys of the command, plugin choice and the audio object for STT plugins
 source: ovos_simple_listener/__main__.py, ovos_simple_listener/__init__.py
 generated: no
 verify: python3 docs/check_examples.py

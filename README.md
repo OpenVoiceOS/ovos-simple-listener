@@ -75,7 +75,7 @@ For a listener with more functions, use [ovos-dinkum-listener](https://github.co
 | Page | What you get there |
 | :--- | :--- |
 | [Documentation index](docs/index.md) | All pages in reading order |
-| [Configuration](docs/configuration.md) | Configuration keys, plugin choice and STT plugin limits |
+| [Configuration](docs/configuration.md) | Configuration keys, plugin choice and the audio object for STT plugins |
 | [Bus messages](docs/bus-messages.md) | The messages that the command sends |
 | [Python library](docs/library.md) | `SimpleListener` parameters and callbacks |
 | [Capture loop](docs/architecture.md) | The states and the timing rules |
