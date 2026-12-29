@@ -35,6 +35,7 @@ def _make_mock_mic(chunks=None):
     mic = MagicMock()
     mic.sample_rate = SAMPLE_RATE
     mic.sample_width = SAMPLE_WIDTH
+    mic.sample_channels = 1
     mic.chunk_size = CHUNK_SIZE
     if chunks is not None:
         mic.read_chunk.side_effect = chunks
@@ -267,6 +268,29 @@ class TestWakewordDetection(unittest.TestCase):
         self._run_briefly(sl, seconds=0.05)
 
         callbacks.listen_callback.assert_called()
+
+    def test_vad_requires_half_a_second_for_each_capture(self):
+        """Short reads count only the audio received, even after a capture."""
+        from ovos_simple_listener import SimpleListener
+
+        for channels in (1, 2):
+            with self.subTest(channels=channels):
+                frame = b"\xff" * (SAMPLE_WIDTH * channels)
+                chunk = frame * 2048
+                # Stop one frame short of half a second, then reach it exactly.
+                chunks = [chunk] * 3 + [frame * 1855, frame] + [chunk] * 4
+                mic = _make_mock_mic(chunks + [KeyboardInterrupt])
+                mic.sample_channels = channels
+                mic.chunk_size = len(chunk)
+                starts = []
+                callbacks = MagicMock()
+                callbacks.listen_callback.side_effect = lambda: starts.append(mic.read_chunk.call_count)
+                sl = SimpleListener(mic=mic, vad=_make_mock_vad(silence=False), stt=_make_mock_stt(),
+                                    callbacks=callbacks, max_speech_seconds=0)
+
+                sl.run()
+
+                self.assertEqual(starts, [5, 9])
 
 
 # ---------------------------------------------------------------------------
