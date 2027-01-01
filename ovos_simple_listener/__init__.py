@@ -89,9 +89,8 @@ class SimpleListener(threading.Thread):
         self.running = True
         self.mic.start()
 
-        chunk_duration = self.mic.chunk_size / self.mic.sample_rate  # time (in seconds) per chunk
         total_silence_duration = 0.0  # in seconds
-        vad_seconds = 0
+        vad_frames = 0
         speech_data = b""
         start = 0
         sil_start = 0
@@ -103,15 +102,19 @@ class SimpleListener(threading.Thread):
                 if self.state == State.WAITING_WAKEWORD and chunk is not None:
                     if self.wakeword is None:
                         if self.vad.is_silence(chunk):
-                            vad_seconds = 0
+                            vad_frames = 0
+                            speech_data = b""
                         else:
-                            vad_seconds += chunk_duration
-                        ww = vad_seconds >= 0.5
+                            vad_frames += len(chunk) // (self.mic.sample_width * self.mic.sample_channels)
+                            if vad_frames < 0.5 * self.mic.sample_rate:
+                                speech_data += chunk
+                        ww = vad_frames >= 0.5 * self.mic.sample_rate
                     else:
                         self.wakeword.update(chunk)
                         ww = self.wakeword.found_wake_word()
 
                     if ww:
+                        vad_frames = 0
                         if self.callbacks:
                             try:
                                 self.callbacks.listen_callback()

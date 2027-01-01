@@ -35,6 +35,7 @@ def _make_mock_mic(chunks=None):
     mic = MagicMock()
     mic.sample_rate = SAMPLE_RATE
     mic.sample_width = SAMPLE_WIDTH
+    mic.sample_channels = 1
     mic.chunk_size = CHUNK_SIZE
     if chunks is not None:
         mic.read_chunk.side_effect = chunks
@@ -267,6 +268,102 @@ class TestWakewordDetection(unittest.TestCase):
         self._run_briefly(sl, seconds=0.05)
 
         callbacks.listen_callback.assert_called()
+
+    def test_vad_requires_half_a_second_for_each_capture(self):
+        """Short reads count only the audio received, even after a capture."""
+        from ovos_simple_listener import SimpleListener
+
+        for channels in (1, 2):
+            with self.subTest(channels=channels):
+                frame_size = SAMPLE_WIDTH * channels
+                chunks = [bytes([i]) * frame_size * 2048 for i in range(1, 10)]
+                # Stop one frame short of half a second, then reach it exactly.
+                chunks[3] = bytes([4]) * frame_size * 1855
+                chunks[4] = bytes([5]) * frame_size
+                mic = _make_mock_mic(chunks + [KeyboardInterrupt])
+                mic.sample_channels = channels
+                mic.chunk_size = frame_size * 2048
+                starts = []
+                callbacks = MagicMock()
+                callbacks.listen_callback.side_effect = lambda: starts.append(mic.read_chunk.call_count)
+                stt = _make_mock_stt()
+                sl = SimpleListener(mic=mic, vad=_make_mock_vad(silence=False), stt=stt,
+                                    callbacks=callbacks, max_speech_seconds=0)
+
+                sl.run()
+
+                self.assertEqual(starts, [5, 9])
+                captured = [c.args[0].frame_data for c in stt.transcribe.call_args_list]
+                expected = [b"".join(chunks[:5]), b"".join(chunks[5:])]
+                self.assertEqual([len(audio) for audio in captured], [len(audio) for audio in expected])
+                self.assertEqual(captured, expected)
+
+    def test_vad_discards_unconfirmed_speech_on_silence(self):
+        """False starts and earlier captures must not leak into the next utterance."""
+        from ovos_simple_listener import SimpleListener
+
+        silence = b"\x00" * 4096
+        pending = [b"\x11" * 4096] * 3
+        first = [bytes([i]) * 4096 for i in range(1, 5)]
+        second = [bytes([i]) * 4096 for i in range(5, 9)]
+        chunks = pending + [silence] + pending[:1] + [None] + pending[1:] + [silence]
+        chunks += first + pending + [silence] + second + [KeyboardInterrupt]
+        mic = _make_mock_mic(chunks)
+        vad = _make_mock_vad()
+        vad.is_silence.side_effect = lambda chunk: chunk == silence
+        stt = _make_mock_stt()
+        callbacks = MagicMock()
+        sl = SimpleListener(mic=mic, vad=vad, stt=stt, callbacks=callbacks, max_speech_seconds=0)
+
+        sl.run()
+
+        self.assertEqual(callbacks.listen_callback.call_count, 2)
+        captured = [c.args[0].frame_data for c in stt.transcribe.call_args_list]
+        expected = [b"".join(first), b"".join(second)]
+        self.assertEqual([len(audio) for audio in captured], [len(audio) for audio in expected])
+        self.assertEqual(captured, expected)
+
+    def test_vad_capture_keeps_activation_timeout_boundary(self):
+        """Retaining the onset must not move the clock-based end of a capture."""
+        from ovos_simple_listener import SimpleListener
+
+        chunks = [bytes([i]) * SAMPLE_WIDTH * 2000 for i in range(1, 17)]
+        mic = _make_mock_mic(chunks + [KeyboardInterrupt])
+        callbacks = MagicMock()
+        starts, ends = [], []
+        callbacks.listen_callback.side_effect = lambda: starts.append(mic.read_chunk.call_count)
+        callbacks.audio_callback.side_effect = lambda audio: ends.append(mic.read_chunk.call_count)
+        stt = _make_mock_stt()
+        sl = SimpleListener(mic=mic, vad=_make_mock_vad(silence=False), stt=stt,
+                            callbacks=callbacks, max_speech_seconds=0.5)
+
+        with patch("ovos_simple_listener.time.time", side_effect=lambda: mic.read_chunk.call_count / 8):
+            sl.run()
+
+        self.assertEqual(starts, [4, 12])
+        self.assertEqual(ends, [8, 16])
+        captured = [c.args[0].frame_data for c in stt.transcribe.call_args_list]
+        expected = [b"".join(chunks[:8]), b"".join(chunks[8:])]
+        self.assertEqual([len(audio) for audio in captured], [len(audio) for audio in expected])
+        self.assertEqual(captured, expected)
+
+    def test_wakeword_capture_starts_with_triggering_chunk(self):
+        """Wake-word mode still excludes audio read before the trigger."""
+        from ovos_simple_listener import SimpleListener
+
+        chunks = [bytes([i]) * 4096 for i in range(1, 4)]
+        mic = _make_mock_mic(chunks + [KeyboardInterrupt])
+        ww = _make_mock_wakeword()
+        ww.found_wake_word.side_effect = [False, False, True]
+        stt = _make_mock_stt()
+        sl = SimpleListener(mic=mic, vad=_make_mock_vad(silence=False), stt=stt,
+                            wakeword=ww, callbacks=MagicMock(), max_speech_seconds=0)
+
+        sl.run()
+
+        self.assertEqual([c.args[0] for c in ww.update.call_args_list], chunks)
+        stt.transcribe.assert_called_once()
+        self.assertEqual(stt.transcribe.call_args.args[0].frame_data, chunks[-1])
 
 
 # ---------------------------------------------------------------------------

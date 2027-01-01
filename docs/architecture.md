@@ -31,18 +31,10 @@ The loop reads one chunk of audio from the microphone plugin at a time.
 With a wake word engine, the loop gives each chunk to `wakeword.update()`.
 The capture starts when `wakeword.found_wake_word()` returns true.
 
-Without a wake word engine, the loop counts chunks that VAD does not mark as silence.
-A silent chunk sets the counter to zero.
-Each other chunk adds `mic.chunk_size / mic.sample_rate` to the counter.
-The capture starts when the counter reaches 0.5.
-
-`chunk_size` is a number of bytes, so the counter is not a time in seconds.
-For 16-bit mono audio, the counter grows twice as fast as the audio.
-With chunks of 4096 bytes at 16000 Hz, two chunks start a capture, which is 0.256 seconds of audio.
-
-The counter keeps its value through a capture.
-After a capture, if the next chunk is not silent, it starts the next capture at once.
-See [issue 50](https://github.com/OpenVoiceOS/ovos-simple-listener/issues/50).
+Without a wake word engine, each capture requires at least 0.5 seconds of consecutive speech.
+The loop counts the audio frames in each chunk that VAD marks as speech.
+A silent chunk or the start of a capture resets the counter.
+For 16-bit mono audio at 16000 Hz, four chunks of 4096 bytes provide 0.512 seconds of speech.
 
 ## End of a capture
 
@@ -51,12 +43,14 @@ The capture ends when one of these conditions is true:
 - The silence is `max_silence_seconds` or longer, and `min_speech_seconds` passed since the start.
 - `max_speech_seconds` passed since the start.
 
-The loop measures these times with the clock of the computer.
+The loop measures these times with the clock of the computer, starting when the capture activates.
 
 ## Audio that goes to STT
 
-The buffer starts with the chunk that started the capture, and the listener keeps no earlier audio.
-It holds each chunk after that, silence included.
+With a wake word engine, the buffer starts with the chunk that started the capture.
+Without one, it includes all consecutive speech chunks counted toward the 0.5-second threshold.
+A silent chunk before activation discards those pending chunks.
+It holds each chunk after activation, silence included.
 At the end, the loop puts the buffer in a `speech_recognition.AudioData` object.
 It then calls `audio_callback`, `stt.transcribe`, and `text_callback` or `error_callback`.
 The text is the first result of `stt.transcribe`.
