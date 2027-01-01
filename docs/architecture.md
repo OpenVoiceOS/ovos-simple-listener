@@ -43,12 +43,14 @@ The capture ends when one of these conditions is true:
 - The silence is `max_silence_seconds` or longer, and `min_speech_seconds` passed since the start.
 - `max_speech_seconds` passed since the start.
 
-The loop measures these times with the clock of the computer.
+The loop measures these times with the clock of the computer, starting when the capture activates.
 
 ## Audio that goes to STT
 
-The buffer starts with the chunk that started the capture, and the listener keeps no earlier audio.
-It holds each chunk after that, silence included.
+With a wake word engine, the buffer starts with the chunk that started the capture.
+Without one, it includes all consecutive speech chunks counted toward the 0.5-second threshold.
+A silent chunk before activation discards those pending chunks.
+It holds each chunk after activation, silence included.
 At the end, the loop puts the buffer in a `speech_recognition.AudioData` object.
 It then calls `audio_callback`, `stt.transcribe`, and `text_callback` or `error_callback`.
 The text is the first result of `stt.transcribe`.

@@ -103,8 +103,11 @@ class SimpleListener(threading.Thread):
                     if self.wakeword is None:
                         if self.vad.is_silence(chunk):
                             vad_frames = 0
+                            speech_data = b""
                         else:
                             vad_frames += len(chunk) // (self.mic.sample_width * self.mic.sample_channels)
+                            if vad_frames < 0.5 * self.mic.sample_rate:
+                                speech_data += chunk
                         ww = vad_frames >= 0.5 * self.mic.sample_rate
                     else:
                         self.wakeword.update(chunk)
